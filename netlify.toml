@@ -1,0 +1,3 @@
+# Netlify detecta Next.js solo; este archivo solo fija la versión de Node para que el build sea estable.
+[build.environment]
+  NODE_VERSION = "20"

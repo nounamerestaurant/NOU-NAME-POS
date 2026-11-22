@@ -1,0 +1,17 @@
+# dependencias y compilación
+node_modules
+.next
+out
+next-env.d.ts
+*.tsbuildinfo
+
+# claves y variables privadas (nunca se suben a GitHub)
+.env
+.env.local
+.env.*.local
+
+# sistema
+.DS_Store
+npm-debug.log*
+.vercel
+.netlify

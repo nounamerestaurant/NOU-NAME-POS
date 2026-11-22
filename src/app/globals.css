@@ -1,0 +1,233 @@
+@import "tailwindcss";
+
+/* Vista de escritorio. La clase view-desktop / view-mobile la pone ViewMode en <html>,
+   según la elección de cada dispositivo (Auto / Celular / Escritorio). */
+@custom-variant desk (&:where(.view-desktop, .view-desktop *));
+
+/* "Vista celular" en una pantalla grande: la app se queda en una columna angosta */
+@media (min-width: 700px) {
+  html.view-mobile body {
+    max-width: 480px;
+    margin-inline: auto;
+    min-height: 100dvh;
+    box-shadow: 0 0 0 1px var(--line);
+  }
+}
+
+/* Paleta: papel hueso + tinta. El color lo ponen las salsas. */
+:root {
+  --paper: #f6f6f3;
+  --panel: #ffffff;
+  --ink: #17191c;
+  --line: #dcdDd8;
+  --muted: #666b70;
+}
+
+html,
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-grotesk), system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.btn {
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.05s ease;
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.98);
+}
+.btn-primary {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+}
+.btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.btn:focus-visible,
+.field:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.field {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+/* ---------- Ticket: oculto en pantalla, visible solo al imprimir ---------- */
+#ticket {
+  display: none;
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #ticket,
+  #ticket * {
+    visibility: visible;
+  }
+  #ticket {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: #000;
+    background: #fff;
+    font: 12px/1.35 ui-monospace, "Courier New", monospace;
+  }
+  #ticket.paper-80 {
+    width: 72mm;
+  }
+  #ticket.paper-58 {
+    width: 48mm;
+    font-size: 11px;
+  }
+  #ticket hr {
+    border: 0;
+    border-top: 1px dashed #000;
+    margin: 6px 0;
+  }
+  @page {
+    margin: 2mm;
+  }
+}
+
+/* ---------- Tarjetas y etiquetas de las pantallas de administración ---------- */
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+}
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* =====================================================================
+   Identidad de marca · Nou Name
+   Colores tomados del logotipo: negro #000000, rojo #CF0505, amarillo #FAD02C.
+   Con Tailwind v4 se declaran aquí (no hace falta tailwind.config.ts) y quedan
+   disponibles como bg-brand-red, text-brand-yellow, border-brand-black, etc.
+   ===================================================================== */
+@theme static {
+  --color-brand-black: #000000;
+  --color-brand-red: #cf0505;
+  --color-brand-red-dark: #a30404;
+  --color-brand-yellow: #fad02c;
+}
+
+:root {
+  --brand-black: var(--color-brand-black);
+  --brand-red: var(--color-brand-red);
+  --brand-red-dark: var(--color-brand-red-dark);
+  --brand-yellow: var(--color-brand-yellow);
+}
+
+/* Botón de acción principal (Cobrar, Cancelar pedido, Entrar) */
+.btn-cta {
+  background: var(--brand-red);
+  border-color: var(--brand-red);
+  color: #fff;
+}
+.btn-cta:hover:not(:disabled) {
+  background: var(--brand-red-dark);
+  border-color: var(--brand-red-dark);
+}
+
+/* Canales de venta (Mostrador, Llevar, WhatsApp, Rappi, Uber Eats): activo = rojo */
+.btn-channel[aria-pressed='true'] {
+  background: var(--brand-red);
+  border-color: var(--brand-red);
+  color: #fff;
+}
+
+/* Métodos de pago y motivos: activo = amarillo con texto negro */
+.btn-pay[aria-pressed='true'] {
+  background: var(--brand-yellow);
+  border-color: var(--brand-black);
+  color: var(--brand-black);
+}
+
+/* Enlaces de la barra negra superior */
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: transparent;
+  color: #fff;
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.nav-link:hover {
+  border-color: var(--brand-yellow);
+}
+.nav-link[aria-current='page'],
+.nav-link[aria-pressed='true'] {
+  background: var(--brand-yellow);
+  border-color: var(--brand-yellow);
+  color: var(--brand-black);
+}
+.nav-link:focus-visible {
+  outline: 2px solid var(--brand-yellow);
+  outline-offset: 2px;
+}
+
+/* Estados de la orden */
+.status {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.status-en_preparacion {
+  background: var(--brand-yellow);
+  color: var(--brand-black);
+}
+.status-listo {
+  background: var(--brand-black);
+  color: var(--brand-yellow);
+}
+.status-entregado {
+  background: #fff;
+  border-color: var(--brand-black);
+  color: var(--brand-black);
+}
+.status-cancelado {
+  background: #fbe3e3;
+  color: var(--brand-red-dark);
+}
