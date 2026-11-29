@@ -10,6 +10,7 @@ export const NAV_LINKS: NavLink[] = [
   { href: '/caja', label: 'Caja', icon: '💵' },
   { href: '/inventario', label: 'Inventario', icon: '📦' },
   { href: '/compras-gastos', label: 'Compras y gastos', icon: '🧮' },
+  { href: '/proveedores', label: 'Proveedores', icon: '🚚' },
   { href: '/productos', label: 'Productos', icon: '🏷️' },
   { href: '/costeos', label: 'Costeos', icon: '💲' },
   { href: '/reportes', label: 'Reportes', icon: '📊' },

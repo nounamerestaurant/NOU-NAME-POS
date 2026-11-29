@@ -1,5 +1,6 @@
 import type { OrderLine, OrderPayload } from '@/types/pos';
 import { money } from '@/lib/pricing';
+import { isPlatformName } from '@/lib/channels';
 
 /**
  * Dibuja el ticket en un canvas (sin librerías) para verlo en pantalla y mandarlo
@@ -104,6 +105,7 @@ function paint(ctx: CanvasRenderingContext2D, order: OrderPayload, W: number, ba
   };
 
   const pay = order.payments[0];
+  const platformCash = isPlatformName(order.channel_name) && pay?.method === 'efectivo';
   const change = pay?.cash_received != null ? pay.cash_received - order.total : 0;
 
   text('Nou Name', { size: Math.round(base * 1.45), bold: true, align: 'center' });
@@ -141,7 +143,7 @@ function paint(ctx: CanvasRenderingContext2D, order: OrderPayload, W: number, ba
       bold: pay.method === 'credito',
     });
   }
-  if (pay?.cash_received != null) {
+  if (pay?.cash_received != null && !platformCash) {
     text(`Recibido: ${money(pay.cash_received)}`);
     text(`Cambio: ${money(Math.max(0, change))}`);
   }

@@ -274,3 +274,21 @@ más charolas (Pareja 2, Familiar 3, Jumbo 5, Boneless Familiar 4), así que res
   el costo (última compra y promedio) pasa a ser el de la compra.
 - Las promos de la semana se pueden vender en las apps. `combos.app_price` = precio en Rappi / Uber / DiDi (por defecto
   precio directo ÷ (1 − comisión)); se edita en Costeos → Combos. Si está vacío, se cobra el precio directo.
+
+---
+
+## Actualización: proveedores, detalle de gastos, rendimiento por compra, efectivo de plataformas y WhatsApp
+
+**Migraciones (después de la 013):** `014_proveedores_gastos_rendimiento.sql`, `015_comprobantes_storage.sql`, `016_efectivo_plataforma_sobrante.sql`.
+
+- **Proveedores (`/proveedores`):** lista, alta/edición y perfil con historial de compras (renglones, cantidades, costo por kg/L/pza, total
+  acumulado y filtro por fechas), gastos ligados y datos. En Compras y Gastos el proveedor se elige de una lista (con "+ Nuevo").
+- **Gastos:** cada gasto abre un detalle (fecha, hora de captura, usuario, categoría, monto, método de pago, de dónde salió, proveedor,
+  descripción, notas y foto del comprobante). Métodos: efectivo, transferencia, tarjeta. Los gastos anteriores a la 014 no tienen hora ni usuario.
+- **Rendimiento por compra:** al comprar un insumo con "orden estándar" definida (`ingredients.portion_qty`) la app dice cuántas órdenes
+  deberían salir y se captura cuántas rindieron (editable después en el detalle de la compra). `v_ingredient_yield` promedia las últimas 5 compras
+  y Costeos sube o baja el costo por orden con ese factor (interruptor Real / Ideal). No cambia el inventario: las mermas se siguen registrando a mano.
+- **Efectivo de plataformas:** si eliges Efectivo en un pedido de DiDi / Rappi / Uber se captura lo que entregó la plataforma. Es venta en efectivo
+  y de ese canal, no suma a lo que te deben, y el sobrante (recibido − neto) se resta de su cuenta como depósito anticipado.
+- **Tickets por WhatsApp (sin costo):** botón "Enviar por WhatsApp" con el mensaje "¡Gracias por tu compra! Aquí te entregamos tu ticket."
+  En el celular abre el menú de compartir con imagen y mensaje; en la computadora copia la imagen y abre el chat para pegarla.

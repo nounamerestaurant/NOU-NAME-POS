@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { OrderPayload } from '@/types/pos';
 import { canvasToBlob, renderTicketCanvas } from '@/lib/ticketImage';
+import { TICKET_MESSAGE } from '@/lib/ticketMessage';
 
 /** Vista previa del ticket como imagen: compartir por WhatsApp, guardar, copiar o imprimir. */
 export default function TicketPreview({
@@ -59,20 +60,28 @@ export default function TicketPreview({
     a.remove();
   }
 
+  // Envío gratis (sin API de pago): en el celular abre el menú de compartir con la imagen y el mensaje;
+  // en la computadora copia la imagen y abre el chat con el mensaje listo para pegarla.
   async function share() {
     if (!blob) return;
     const file = new File([blob], fileName, { type: 'image/png' });
     if (navigator.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: `Ticket #${order.folio_local}` });
+        await navigator.share({ files: [file], text: TICKET_MESSAGE, title: `Ticket #${order.folio_local}` });
         setMsg(null);
       } catch (e: any) {
         if (e?.name !== 'AbortError') setMsg('No se pudo compartir. Usa "Guardar imagen".');
       }
-    } else {
-      download();
-      setMsg('Este navegador no comparte archivos directo: se guardó la imagen para que la mandes por WhatsApp.');
+      return;
     }
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+      setMsg('Imagen copiada. En el chat que se abre, pégala con Ctrl+V y envía.');
+    } catch {
+      download();
+      setMsg('Se guardó la imagen. Adjúntala en el chat de WhatsApp.');
+    }
+    openChat();
   }
 
   async function copy() {
@@ -88,7 +97,7 @@ export default function TicketPreview({
   function openChat() {
     let n = (order.customer_phone ?? '').replace(/\D/g, '');
     if (n.length === 10) n = '52' + n; // México
-    if (n) window.open(`https://wa.me/${n}`, '_blank', 'noopener');
+    window.open(n ? `https://wa.me/${n}?text=${encodeURIComponent(TICKET_MESSAGE)}` : `https://wa.me/?text=${encodeURIComponent(TICKET_MESSAGE)}`, '_blank', 'noopener');
   }
 
   const canChat = (order.customer_phone ?? '').replace(/\D/g, '').length >= 10;
@@ -124,7 +133,7 @@ export default function TicketPreview({
 
         <div className="grid grid-cols-2 gap-2 p-4">
           <button className="btn btn-cta col-span-2" disabled={!blob} onClick={share}>
-            Compartir por WhatsApp
+            Enviar por WhatsApp
           </button>
           <button className="btn" disabled={!blob} onClick={download}>
             Guardar imagen
@@ -137,7 +146,7 @@ export default function TicketPreview({
           </button>
           {canChat ? (
             <button className="btn" onClick={openChat}>
-              Abrir chat del cliente
+              Abrir chat con el mensaje
             </button>
           ) : (
             <span />

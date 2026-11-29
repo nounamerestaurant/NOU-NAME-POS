@@ -16,7 +16,7 @@ import Cart from '@/components/pos/Cart';
 import { buildOrder } from '@/lib/order';
 import { db, submitOrder } from '@/lib/offline/db';
 import { useTicketPrinter } from '@/hooks/useTicketPrinter';
-import { isPlatformChannel } from '@/lib/channels';
+import { isPlatformChannel, isPlatformName } from '@/lib/channels';
 import NavMenu from '@/components/NavMenu';
 import { ViewToggle } from '@/components/ViewMode';
 import { NAV_LINKS } from '@/lib/nav';
@@ -171,7 +171,7 @@ export default function TerminalPage() {
       setNotice({
         order,
         quick,
-        change: paid.cash_received != null ? Math.max(0, paid.cash_received - order.total) : 0,
+        change: !isPlatform && paid.cash_received != null ? Math.max(0, paid.cash_received - order.total) : 0,
       });
       if (quick) printer.print(order);
     } finally {
@@ -409,6 +409,8 @@ export default function TerminalPage() {
               ? 'Venta a crédito: se sumó al saldo del cliente.'
               : notice.order.payments[0]?.method === 'plataforma'
                 ? `A espera de pago: se sumó a la cuenta de ${notice.order.channel_name}.`
+                : isPlatformName(notice.order.channel_name) && notice.order.payments[0]?.method === 'efectivo'
+                  ? `Cobrado en efectivo. El sobrante se restó a lo que ${notice.order.channel_name} te debe.`
                 : notice.quick
                 ? 'Cobrado y entregado.'
                 : 'Cobrado. Quedó en preparación (Pedidos en curso).'}
@@ -416,7 +418,7 @@ export default function TerminalPage() {
           {notice.change > 0 && <p className="mt-1 text-2xl font-bold">Cambio {money(notice.change)}</p>}
           <div className="mt-3 flex gap-2">
             <button className="btn min-h-[40px] flex-1" onClick={() => printer.print(notice.order)}>
-              Ver / compartir ticket
+              {/whatsapp/i.test(notice.order.channel_name) ? 'Enviar ticket por WhatsApp' : 'Ver / compartir ticket'}
             </button>
             <button className="btn btn-primary min-h-[40px] flex-1" onClick={() => setNotice(null)}>
               Listo

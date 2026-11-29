@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { money } from '@/lib/pricing';
 
-type Ing = { id: string; name: string; unit: string; avg: number; last: number };
+type Ing = { id: string; name: string; unit: string; avg: number; last: number; portion: number | null };
 type RItem = { variant_id: string; ingredient_id: string; quantity: number };
 type Var = {
   id: string; name: string; product: string; category: string; catOrder: number; prodOrder: number;
@@ -32,12 +32,15 @@ export default function CosteosPage() {
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('productos');
   const [basis, setBasis] = useState<'last' | 'avg'>('last');
+  const [useYield, setUseYield] = useState(true);
+  const [yields, setYields] = useState<Record<string, { factor: number; samples: number }>>({});
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Var | null>(null);
 
   useEffect(() => {
     try {
       if (localStorage.getItem('costBasis') === 'avg') setBasis('avg');
+      if (localStorage.getItem('useYield') === 'off') setUseYield(false);
     } catch {}
   }, []);
   const chooseBasis = (b: 'last' | 'avg') => {
@@ -47,9 +50,16 @@ export default function CosteosPage() {
     } catch {}
   };
 
+  const chooseYield = (on: boolean) => {
+    setUseYield(on);
+    try {
+      localStorage.setItem('useYield', on ? 'on' : 'off');
+    } catch {}
+  };
+
   const load = useCallback(async () => {
-    const [i, r, v, p, m, c] = await Promise.all([
-      supabase.from('ingredients').select('id,name,unit,avg_cost,last_cost').eq('is_active', true).order('name'),
+    const [i, r, v, p, m, c, y] = await Promise.all([
+      supabase.from('ingredients').select('id,name,unit,avg_cost,last_cost,portion_qty').eq('is_active', true).order('name'),
       supabase.from('recipe_items').select('variant_id,ingredient_id,quantity'),
       supabase
         .from('product_variants')
@@ -62,6 +72,7 @@ export default function CosteosPage() {
         .select('id,name,price,app_price,only_direct,sort_order,combo_slots(quantity,sort_order,combo_slot_options(variant_id))')
         .eq('is_active', true)
         .order('sort_order'),
+      supabase.from('v_ingredient_yield').select('ingredient_id,factor,samples'),
     ]);
     if (i.error || r.error || v.error || p.error || m.error || c.error) {
       setError('No se pudieron cargar los costeos. ¿Ya corriste las migraciones 010 a 012 en Supabase? Revisa también tu internet.');
@@ -69,7 +80,8 @@ export default function CosteosPage() {
       return;
     }
     setError(null);
-    setIngs((i.data ?? []).map((x: any) => ({ id: x.id, name: x.name, unit: x.unit, avg: num(x.avg_cost), last: num(x.last_cost) })));
+    setIngs((i.data ?? []).map((x: any) => ({ id: x.id, name: x.name, unit: x.unit, avg: num(x.avg_cost), last: num(x.last_cost), portion: x.portion_qty == null ? null : num(x.portion_qty) })));
+    setYields(Object.fromEntries(((y.data ?? []) as any[]).map((r) => [r.ingredient_id, { factor: num(r.factor), samples: num(r.samples) }])));
     setItems((r.data ?? []).map((x: any) => ({ variant_id: x.variant_id, ingredient_id: x.ingredient_id, quantity: num(x.quantity) })));
     setVars(
       ((v.data ?? []) as any[])
@@ -112,7 +124,13 @@ export default function CosteosPage() {
   const calc = useMemo(() => {
     const P = Object.fromEntries(params.map((p) => [p.key, p.value])) as Record<string, number>;
     const g = (k: string, d: number) => (P[k] !== undefined ? P[k] : d);
-    const costOf = (i: Ing) => (basis === 'last' ? (i.last > 0 ? i.last : i.avg) : i.avg > 0 ? i.avg : i.last);
+    const baseCost = (i: Ing) => (basis === 'last' ? (i.last > 0 ? i.last : i.avg) : i.avg > 0 ? i.avg : i.last);
+    // Rendimiento real (órdenes que rindió ÷ esperadas, últimas 5 compras): si rinde menos, cada orden cuesta más
+    const yieldOf = (i: Ing) => {
+      const f = yields[i.id]?.factor;
+      return useYield && f && f > 0 ? Math.min(1.5, Math.max(0.5, f)) : 1;
+    };
+    const costOf = (i: Ing) => baseCost(i) / yieldOf(i);
     const byId = new Map(ings.map((i) => [i.id, i]));
     const costById = (id: string) => (byId.get(id) ? costOf(byId.get(id)!) : 0);
 
@@ -175,8 +193,8 @@ export default function CosteosPage() {
         suggestedApp: Math.round(c.price / (1 - comm)), // misma regla de tu Excel: precio directo ÷ (1 − comisión)
       };
     });
-    return { rows, comboRows, costOf, costById, byId, target, floor, comm, oilPerUnit, P };
-  }, [ings, items, vars, params, dipRows, combos, basis]);
+    return { rows, comboRows, costOf, costById, byId, target, floor, comm, oilPerUnit, P, yieldOf };
+  }, [ings, items, vars, params, dipRows, combos, basis, yields, useYield]);
 
   const dishes = calc.rows.filter((r) => r.v.units > 0);
   const summary = {
@@ -239,6 +257,13 @@ export default function CosteosPage() {
               </button>
               <button aria-pressed={basis === 'avg'} className="btn btn-pay min-h-[40px] px-2 text-xs" onClick={() => chooseBasis('avg')}>
                 Promedio
+              </button>
+              <span className="ml-2 text-[var(--muted)]">Rendimiento:</span>
+              <button aria-pressed={useYield} className="btn btn-pay min-h-[40px] px-2 text-xs" onClick={() => chooseYield(true)}>
+                Real
+              </button>
+              <button aria-pressed={!useYield} className="btn btn-pay min-h-[40px] px-2 text-xs" onClick={() => chooseYield(false)}>
+                Ideal
               </button>
             </div>
           </div>
@@ -331,7 +356,7 @@ export default function CosteosPage() {
             </section>
           )}
 
-          {tab === 'insumos' && <InsumosTab ings={ings} calc={calc} onSaved={load} />}
+          {tab === 'insumos' && <InsumosTab ings={ings} calc={calc} yields={yields} onSaved={load} />}
           {tab === 'parametros' && <ParamsTab params={params} onSaved={load} />}
         </>
       )}
@@ -355,29 +380,40 @@ export default function CosteosPage() {
 }
 
 // ---------------------------------------------------------------------------------------------
-function InsumosTab({ ings, calc, onSaved }: { ings: Ing[]; calc: { costOf: (i: Ing) => number }; onSaved: () => void }) {
+function InsumosTab({ ings, calc, yields, onSaved }: { ings: Ing[]; calc: { costOf: (i: Ing) => number; yieldOf: (i: Ing) => number }; yields: Record<string, { factor: number; samples: number }>; onSaved: () => void }) {
   const [q, setQ] = useState('');
   const list = ings.filter((i) => i.name.toLowerCase().includes(q.toLowerCase()));
   return (
     <section className="grid gap-2">
       <input className="field" placeholder="Buscar insumo" value={q} onChange={(e) => setQ(e.target.value)} />
       <p className="text-xs text-[var(--muted)]">
-        El precio se actualiza solo cada vez que registras una compra. Aquí puedes corregirlo a mano (se guarda como costo de la última compra).
+        El precio se actualiza solo cada vez que registras una compra. Aquí puedes corregirlo a mano (se guarda como costo de la última compra). El rendimiento sale de las órdenes que capturas al comprar (últimas 5 compras) y hace subir o bajar el costo por orden.
       </p>
       {list.map((i) => (
-        <IngRow key={i.id + i.last} ing={i} cost={calc.costOf(i)} onSaved={onSaved} />
+        <IngRow key={i.id + i.last + (i.portion ?? 0)} ing={i} cost={calc.costOf(i)} yieldInfo={yields[i.id]} yieldUsed={calc.yieldOf(i)} onSaved={onSaved} />
       ))}
     </section>
   );
 }
 
-function IngRow({ ing, cost, onSaved }: { ing: Ing; cost: number; onSaved: () => void }) {
+function IngRow({ ing, cost, yieldInfo, yieldUsed, onSaved }: { ing: Ing; cost: number; yieldInfo?: { factor: number; samples: number }; yieldUsed: number; onSaved: () => void }) {
   // g y ml se muestran por kg / litro (más fácil de leer); piezas por pieza
   const scale = ing.unit === 'g' || ing.unit === 'ml' ? 1000 : 1;
   const label = ing.unit === 'g' ? 'kg' : ing.unit === 'ml' ? 'L' : ing.unit;
   const [val, setVal] = useState(String(+(ing.last * scale).toFixed(2)));
   const [busy, setBusy] = useState(false);
   const changed = parseFloat(val) !== +(ing.last * scale).toFixed(2);
+  const [portion, setPortion] = useState(ing.portion == null ? '' : String(ing.portion));
+  const portionChanged = portion !== (ing.portion == null ? '' : String(ing.portion));
+
+  async function savePortion() {
+    const v = portion.trim() === '' ? null : parseFloat(portion);
+    if (v !== null && !(v > 0)) return;
+    setBusy(true);
+    await supabase.from('ingredients').update({ portion_qty: v }).eq('id', ing.id);
+    setBusy(false);
+    onSaved();
+  }
 
   async function save() {
     const v = parseFloat(val);
@@ -389,21 +425,40 @@ function IngRow({ ing, cost, onSaved }: { ing: Ing; cost: number; onSaved: () =>
   }
 
   return (
-    <div className="card flex items-center justify-between gap-3">
-      <div className="min-w-0">
-        <p className="truncate font-medium">{ing.name}</p>
-        <p className="text-xs text-[var(--muted)]">
-          Promedio {money(ing.avg * scale)} / {label} · en uso {money(cost * scale)} / {label}
-        </p>
+    <div className="card grid gap-2">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="truncate font-medium">{ing.name}</p>
+          <p className="text-xs text-[var(--muted)]">
+            Promedio {money(ing.avg * scale)} / {label} · en uso {money(cost * scale)} / {label}
+          </p>
+          {yieldInfo && (
+            <p className="text-xs" style={{ color: yieldInfo.factor < 1 ? '#8A5A00' : '#1E5B2A' }}>
+              Rendimiento real {Math.round(yieldInfo.factor * 100)}% ({yieldInfo.samples} {yieldInfo.samples === 1 ? 'compra' : 'compras'})
+              {yieldUsed !== 1 ? '' : ' · no se aplica'}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-sm text-[var(--muted)]">$ / {label}</span>
+          <input className="field w-24 text-right" inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} aria-label={`Costo de ${ing.name} por ${label}`} />
+          {changed && (
+            <button className="btn min-h-[44px] px-3" disabled={busy} onClick={save}>
+              Guardar
+            </button>
+          )}
+        </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2">
-        <span className="text-sm text-[var(--muted)]">$ / {label}</span>
-        <input className="field w-24 text-right" inputMode="decimal" value={val} onChange={(e) => setVal(e.target.value)} aria-label={`Costo de ${ing.name} por ${label}`} />
-        {changed && (
-          <button className="btn min-h-[44px] px-3" disabled={busy} onClick={save}>
-            Guardar
-          </button>
-        )}
+      <div className="flex items-center justify-between gap-3 border-t pt-2 text-sm" style={{ borderColor: 'var(--line)' }}>
+        <span className="text-[var(--muted)]">1 orden estándar lleva ({ing.unit})</span>
+        <span className="flex items-center gap-2">
+          <input className="field w-24 text-right" inputMode="decimal" value={portion} onChange={(e) => setPortion(e.target.value)} placeholder="sin definir" aria-label={`Cantidad por orden de ${ing.name}`} />
+          {portionChanged && (
+            <button className="btn min-h-[44px] px-3" disabled={busy} onClick={savePortion}>
+              Guardar
+            </button>
+          )}
+        </span>
       </div>
     </div>
   );

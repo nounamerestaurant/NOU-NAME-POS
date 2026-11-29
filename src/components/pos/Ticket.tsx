@@ -1,5 +1,6 @@
 import type { OrderLine, OrderPayload } from '@/types/pos';
 import { money } from '@/lib/pricing';
+import { isPlatformName } from '@/lib/channels';
 
 const methodLabel: Record<string, string> = {
   efectivo: 'Efectivo',
@@ -97,7 +98,7 @@ export default function Ticket({ order, paper }: { order: OrderPayload | null; p
           {pay.method === 'credito' ? 'VENTA A CRÉDITO (pendiente de pago)' : `Pago: ${methodLabel[pay.method]}`}
         </div>
       )}
-      {pay?.cash_received != null && (
+      {pay?.cash_received != null && !(isPlatformName(order.channel_name) && pay.method === 'efectivo') && (
         <>
           <div>Recibido: {money(pay.cash_received)}</div>
           <div>Cambio: {money(Math.max(0, change))}</div>

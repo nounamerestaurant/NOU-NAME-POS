@@ -80,7 +80,7 @@ export default function Cart({
   const received = parseFloat(s.cashReceived) || 0;
   // A crédito es obligatorio elegir (o crear) un cliente
   const canPay =
-    (method !== 'efectivo' || received === 0 || received >= t.total) && (method !== 'credito' || !!s.account);
+    (method !== 'efectivo' || isPlatform || received === 0 || received >= t.total) && (method !== 'credito' || !!s.account);
 
   function pickChannel(c: { id: string; code: string }) {
     s.setChannel(c.id);
@@ -277,7 +277,33 @@ export default function Cart({
               ))}
             </div>
           )}
-          {method === 'efectivo' && (
+          {method === 'efectivo' && isPlatform && (
+            <div className="mt-2 grid gap-1">
+              <label className="text-sm text-[var(--muted)]" htmlFor="platform-cash">
+                Lo que me entregó {channel.name} (efectivo)
+              </label>
+              <input
+                id="platform-cash"
+                className="field text-right"
+                inputMode="decimal"
+                placeholder={`${t.total.toFixed(2)} · vacío = el total`}
+                value={s.cashReceived}
+                onChange={(e) => s.setCashReceived(e.target.value)}
+              />
+              {(() => {
+                const got = received > 0 ? received : t.total;
+                const net = t.total - commission;
+                const extra = Math.round((got - net) * 100) / 100;
+                return (
+                  <p className="text-xs text-[var(--muted)]">
+                    Neto que te corresponde {money(net)} · Sobrante {money(extra)}: se resta a lo que {channel.name} te debe, como depósito anticipado.
+                    {channel.commission_pct === 0 && ' Captura la comisión de esta plataforma en Plataformas para que el neto sea correcto.'}
+                  </p>
+                );
+              })()}
+            </div>
+          )}
+          {method === 'efectivo' && !isPlatform && (
             <div className="mt-2 flex items-center gap-2">
               <input
                 className="field text-right"
