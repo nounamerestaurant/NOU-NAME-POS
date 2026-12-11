@@ -138,42 +138,45 @@ export default function TerminalPage() {
 
   // Cobro en un solo paso. Venta rápida: entregado + ticket + terminal limpia.
   // Sin venta rápida: queda "en preparación" en Pedidos en curso.
-  const checkout = async (method: PayMethod, cashReceived?: number) => {
+  const checkout = async (method: PayMethod | null, cashReceived?: number) => {
     const s = useCart.getState();
     if (s.items.length === 0 || busy) return;
     const channel = catalog.channels.find((c) => c.id === s.channelId) ?? catalog.channels[0];
     const isPlatform = isPlatformChannel(channel);
     const quick = s.quickSale;
     if (method === 'credito' && !s.account) return; // el crédito exige cliente
+    const comanda = !quick || method === null; // comanda: se manda a cocina sin pago; el cobro es al entregar
 
     const order = buildOrder({
       items: s.items,
       channel,
       extras: catalog.extras,
       customer: s.customer,
-      discount: s.discount,
+      discount: comanda ? 0 : s.discount, // el descuento de una comanda se pone al cobrar
       ownDelivery: s.ownDelivery && !isPlatform,
       deliveryFee: s.deliveryFee,
-      method,
+      method: comanda ? null : method,
       cashReceived,
       status: quick ? 'entregado' : 'en_preparacion',
-      customerId: method === 'credito' ? s.account?.id ?? null : null,
+      customerId: !comanda && method === 'credito' ? s.account?.id ?? null : null,
     });
 
     setBusy(true);
     try {
       await submitOrder(order); // guarda en el dispositivo y sube en segundo plano
       s.clear(); // la terminal queda lista para el siguiente pedido
-      setLastOrder(order);
-      db.kv.put({ key: 'lastOrder', value: order }).catch(() => {}); // para reimprimir después
+      if (!comanda) {
+        setLastOrder(order);
+        db.kv.put({ key: 'lastOrder', value: order }).catch(() => {}); // para reimprimir después
+      }
       setCartOpen(false);
       const paid = order.payments[0];
       setNotice({
         order,
         quick,
-        change: !isPlatform && paid.cash_received != null ? Math.max(0, paid.cash_received - order.total) : 0,
+        change: !isPlatform && paid?.cash_received != null ? Math.max(0, paid.cash_received - order.total) : 0,
       });
-      if (quick) printer.print(order);
+      if (!comanda) printer.print(order);
     } finally {
       setBusy(false);
     }
@@ -405,7 +408,9 @@ export default function TerminalPage() {
             Pedido #{notice.order.folio_local} · {money(notice.order.total)}
           </p>
           <p className="text-sm text-[var(--muted)]">
-            {notice.order.payments[0]?.method === 'credito'
+            {notice.order.payments.length === 0
+              ? 'Comanda enviada a cocina. El ticket se genera al cobrar (Pedidos en curso).'
+              : notice.order.payments[0]?.method === 'credito'
               ? 'Venta a crédito: se sumó al saldo del cliente.'
               : notice.order.payments[0]?.method === 'plataforma'
                 ? `A espera de pago: se sumó a la cuenta de ${notice.order.channel_name}.`
@@ -417,9 +422,11 @@ export default function TerminalPage() {
           </p>
           {notice.change > 0 && <p className="mt-1 text-2xl font-bold">Cambio {money(notice.change)}</p>}
           <div className="mt-3 flex gap-2">
-            <button className="btn min-h-[40px] flex-1" onClick={() => printer.print(notice.order)}>
-              {/whatsapp/i.test(notice.order.channel_name) ? 'Enviar ticket por WhatsApp' : 'Ver / compartir ticket'}
-            </button>
+            {notice.order.payments.length > 0 && (
+              <button className="btn min-h-[40px] flex-1" onClick={() => printer.print(notice.order)}>
+                {/whatsapp/i.test(notice.order.channel_name) ? 'Enviar ticket por WhatsApp' : 'Ver / compartir ticket'}
+              </button>
+            )}
             <button className="btn btn-primary min-h-[40px] flex-1" onClick={() => setNotice(null)}>
               Listo
             </button>

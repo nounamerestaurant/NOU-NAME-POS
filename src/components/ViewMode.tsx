@@ -33,6 +33,8 @@ export function applyViewMode(mode: ViewMode) {
   const desktop = mode === 'desktop' || (mode === 'auto' && window.screen.width >= 1024 && window.innerWidth >= 1024);
   root.classList.toggle('view-desktop', desktop);
   root.classList.toggle('view-mobile', !desktop);
+  // Columna angosta solo si se eligió "Celular" en una pantalla grande (computadora)
+  root.classList.toggle('view-narrow', mode === 'mobile' && window.screen.width >= 1024);
 }
 
 export function setViewMode(mode: ViewMode) {

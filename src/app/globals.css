@@ -4,14 +4,13 @@
    según la elección de cada dispositivo (Auto / Celular / Escritorio). */
 @custom-variant desk (&:where(.view-desktop, .view-desktop *));
 
-/* "Vista celular" en una pantalla grande: la app se queda en una columna angosta */
-@media (min-width: 700px) {
-  html.view-mobile body {
-    max-width: 480px;
-    margin-inline: auto;
-    min-height: 100dvh;
-    box-shadow: 0 0 0 1px var(--line);
-  }
+/* "Vista celular" elegida a propósito en una pantalla grande: la app se queda en una columna angosta.
+   (ViewMode pone view-narrow solo cuando eso pasa; un celular acostado usa todo el ancho.) */
+html.view-narrow body {
+  max-width: 480px;
+  margin-inline: auto;
+  min-height: 100dvh;
+  box-shadow: 0 0 0 1px var(--line);
 }
 
 /* Paleta: papel hueso + tinta. El color lo ponen las salsas. */
@@ -31,6 +30,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+@layer components {
 .btn {
   min-height: 48px;
   padding: 0 16px;
@@ -54,12 +54,6 @@ body {
   opacity: 0.4;
   cursor: not-allowed;
 }
-.btn:focus-visible,
-.field:focus-visible,
-button:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 2px;
-}
 .field {
   width: 100%;
   min-height: 44px;
@@ -67,6 +61,15 @@ button:focus-visible {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: #fff;
+}
+}
+
+/* Foco visible (accesibilidad) */
+.btn:focus-visible,
+.field:focus-visible,
+button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -115,6 +118,7 @@ button:focus-visible {
 }
 
 /* ---------- Tarjetas y etiquetas de las pantallas de administración ---------- */
+@layer components {
 .card {
   background: var(--panel);
   border: 1px solid var(--line);
@@ -128,6 +132,7 @@ button:focus-visible {
   border: 1px solid var(--line);
   font-size: 12px;
   color: var(--muted);
+}
 }
 
 /* =====================================================================
@@ -150,6 +155,7 @@ button:focus-visible {
   --brand-yellow: var(--color-brand-yellow);
 }
 
+@layer components {
 /* Botón de acción principal (Cobrar, Cancelar pedido, Entrar) */
 .btn-cta {
   background: var(--brand-red);
@@ -230,4 +236,5 @@ button:focus-visible {
 .status-cancelado {
   background: #fbe3e3;
   color: var(--brand-red-dark);
+}
 }

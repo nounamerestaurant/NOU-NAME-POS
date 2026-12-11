@@ -28,7 +28,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Aplica la vista elegida (celular / escritorio) antes de pintar, para evitar saltos */}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){var h=document.documentElement;try{var m=localStorage.getItem('viewMode')||'auto';var d=m==='desktop'||(m==='auto'&&screen.width>=1024&&innerWidth>=1024);h.classList.add(d?'view-desktop':'view-mobile')}catch(e){h.classList.add('view-mobile')}})()`,
+            __html: `(function(){var h=document.documentElement;try{var m=localStorage.getItem('viewMode')||'auto';var d=m==='desktop'||(m==='auto'&&screen.width>=1024&&innerWidth>=1024);h.classList.add(d?'view-desktop':'view-mobile');if(m==='mobile'&&screen.width>=1024)h.classList.add('view-narrow')}catch(e){h.classList.add('view-mobile')}})()`,
           }}
         />
       </head>

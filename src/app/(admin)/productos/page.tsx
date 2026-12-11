@@ -5,7 +5,7 @@ import { money } from '@/lib/pricing';
 
 type V = { id: string; name: string; price: string; salsas: string; dips: string; active: boolean; isNew?: boolean };
 type Cat = { id: string; name: string; sort_order: number };
-type P = { id: string; name: string; description: string; active: boolean; category: string; catOrder: number; order: number; variants: V[] };
+type P = { id: string; name: string; description: string; cook: string; active: boolean; category: string; catOrder: number; order: number; variants: V[] };
 
 const RED = '#B42318';
 const GREEN = '#1E5B2A';
@@ -23,7 +23,7 @@ export default function ProductosPage() {
     const { data, error } = await supabase
       .from('products')
       .select(
-        'id,name,description,is_active,sort_order,categories(name,sort_order),' +
+        'id,name,description,cook_minutes,is_active,sort_order,categories(name,sort_order),' +
           'product_variants(id,name,base_price,included_salsas,included_dips,is_active,sort_order)'
       )
       .order('sort_order');
@@ -38,6 +38,7 @@ export default function ProductosPage() {
         id: p.id,
         name: p.name,
         description: p.description ?? '',
+        cook: p.cook_minutes == null ? '' : String(p.cook_minutes),
         active: p.is_active,
         category: p.categories?.name ?? 'Sin categoría',
         catOrder: p.categories?.sort_order ?? 999,
@@ -111,6 +112,7 @@ function ProductEditor({ product, onSaved }: { product: P; onSaved: () => void }
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(product.name);
   const [desc, setDesc] = useState(product.description);
+  const [cook, setCook] = useState(product.cook);
   const [active, setActive] = useState(product.active);
   const [vs, setVs] = useState<V[]>(product.variants);
   const [busy, setBusy] = useState(false);
@@ -120,6 +122,7 @@ function ProductEditor({ product, onSaved }: { product: P; onSaved: () => void }
   useEffect(() => {
     setName(product.name);
     setDesc(product.description);
+    setCook(product.cook);
     setActive(product.active);
     setVs(product.variants);
   }, [product]);
@@ -144,7 +147,7 @@ function ProductEditor({ product, onSaved }: { product: P; onSaved: () => void }
     setBusy(true);
     const p = await supabase
       .from('products')
-      .update({ name: name.trim(), description: desc.trim() || null, is_active: active })
+      .update({ name: name.trim(), description: desc.trim() || null, is_active: active, cook_minutes: cook.trim() === '' ? null : parseInt(cook, 10) })
       .eq('id', product.id);
     let failed = !!p.error;
     for (const [i, v] of vs.entries()) {
@@ -209,6 +212,10 @@ function ProductEditor({ product, onSaved }: { product: P; onSaved: () => void }
             Descripción (opcional)
             <input className="field" value={desc} onChange={(e) => setDesc(e.target.value)} />
           </label>
+          <label className="grid gap-1 text-sm">
+            Tiempo de cocción en minutos (aparece como timer en Pedidos en curso; vacío = sin timer)
+            <input className="field" inputMode="numeric" value={cook} onChange={(e) => setCook(e.target.value)} placeholder="ej. 13" />
+          </label>
 
           {vs.map((v) => (
             <div key={v.id} className="grid gap-2 rounded-[10px] border p-3" style={{ borderColor: 'var(--line)' }}>
@@ -271,6 +278,7 @@ function NewProductModal({ categories, onClose, onCreated }: { categories: Cat[]
   const [newCat, setNewCat] = useState('');
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
+  const [cook, setCook] = useState('');
   const [vs, setVs] = useState<V[]>([{ id: crypto.randomUUID(), name: 'Normal', price: '', salsas: '0', dips: '0', active: true }]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -299,7 +307,7 @@ function NewProductModal({ categories, onClose, onCreated }: { categories: Cat[]
       const order = ((last.data?.[0] as any)?.sort_order ?? 0) + 1;
       const p = await supabase
         .from('products')
-        .insert({ category_id: category, name: name.trim(), description: desc.trim() || null, sort_order: order })
+        .insert({ category_id: category, name: name.trim(), description: desc.trim() || null, cook_minutes: cook.trim() === '' ? null : parseInt(cook, 10), sort_order: order })
         .select('id')
         .single();
       if (p.error || !p.data) throw new Error('No se pudo crear el producto.');
@@ -349,6 +357,10 @@ function NewProductModal({ categories, onClose, onCreated }: { categories: Cat[]
             <label className="grid gap-1 text-sm">
               Descripción (opcional)
               <input className="field" value={desc} onChange={(e) => setDesc(e.target.value)} />
+            </label>
+            <label className="grid gap-1 text-sm">
+              Tiempo de cocción en minutos (opcional, para el timer de cocina)
+              <input className="field" inputMode="numeric" value={cook} onChange={(e) => setCook(e.target.value)} />
             </label>
 
             {vs.map((v, i) => (

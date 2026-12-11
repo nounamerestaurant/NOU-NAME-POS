@@ -10,7 +10,7 @@ type Args = {
   discount: number;
   ownDelivery: boolean;
   deliveryFee: number;
-  method: PayMethod;
+  method: PayMethod | null; // null = comanda: se manda a cocina sin pago, se cobra al entregar
   cashReceived?: number;
   status: 'en_preparacion' | 'entregado';
   customerId?: string | null;
@@ -126,13 +126,15 @@ export function buildOrder(a: Args): OrderPayload {
     notes: null,
     created_at: new Date().toISOString(),
     items: lines,
-    payments: [
-      {
-        id: crypto.randomUUID(),
-        method: a.method,
-        amount: totals.total,
-        cash_received: a.method === 'efectivo' ? a.cashReceived ?? totals.total : null,
-      },
-    ],
+    payments: a.method
+      ? [
+          {
+            id: crypto.randomUUID(),
+            method: a.method,
+            amount: totals.total,
+            cash_received: a.method === 'efectivo' ? a.cashReceived ?? totals.total : null,
+          },
+        ]
+      : [],
   };
 }

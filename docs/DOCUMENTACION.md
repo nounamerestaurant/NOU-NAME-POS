@@ -292,3 +292,47 @@ más charolas (Pareja 2, Familiar 3, Jumbo 5, Boneless Familiar 4), así que res
   y de ese canal, no suma a lo que te deben, y el sobrante (recibido − neto) se resta de su cuenta como depósito anticipado.
 - **Tickets por WhatsApp (sin costo):** botón "Enviar por WhatsApp" con el mensaje "¡Gracias por tu compra! Aquí te entregamos tu ticket."
   En el celular abre el menú de compartir con imagen y mensaje; en la computadora copia la imagen y abre el chat para pegarla.
+
+---
+
+## Actualización: modo cocina con timers y arreglos de pantalla
+
+**Migración `017_cocina_timers.sql`** (después de la 016): `products.cook_minutes` (Alitas 13 min, Boneless 4 min) y
+`order_items.cook_started_at / cook_done_at` (los timers quedan guardados en la base).
+
+- **Pedidos en curso → Modo cocina:** pantalla completa con letras grandes, tarjetas en varias columnas (ideal con el celular acostado),
+  franja amarilla de timers por cada platillo con tiempo de cocción (en combos, uno por cada platillo), alarma con sonido y vibración al
+  terminar, y pantalla siempre encendida. El tiempo de cada producto se edita en Productos ("Tiempo de cocción").
+- **Celular acostado:** la columna angosta de la "Vista celular" solo se aplica si se elige Celular en una computadora.
+- **Estilos:** `.btn`, `.field`, `.card`, `.nav-link`, etc. pasaron a `@layer components` para que los tamaños de Tailwind
+  (`w-24`, `px-2`, `min-h-[40px]`) sí tengan efecto; antes se ignoraban.
+- **Costeos → Editar receta:** cada insumo muestra su nombre completo, con cantidad y costo debajo.
+
+---
+
+## Actualización: tiempos reales de cocina, freidoras y aviso de "listo"
+
+**Migración `018_tiempos_cocina.sql`** (después de la 017): `products.cook_label / cook_alt_minutes / cook_alt_label / fryer`
+y `order_items.cook_duration_min / cook_option_label`.
+
+- Tiempos: alitas crudas 13 min o precocidas 7 min (dos botones en el timer), boneless / papas / aros / costillas 4 min,
+  jalapeños y dedos de queso 2 min. La precocción de alitas (8 min) es un botón aparte, sin pedido.
+- Freidoras: F2 (180°, máx. 1 kg) alitas y boneless; F1 (190°, máx. 4 órdenes, aceite más limpio) lo demás. Se muestra en cada timer.
+- Al terminar un timer aparece a pantalla completa "BONELESS LISTOS" (según el platillo) con sonido y vibración;
+  un toque en cualquier parte de la pantalla lo silencia. La fila sigue en rojo hasta marcar "Listo ✓".
+
+---
+
+## Actualización: cobro al final (comanda sin pago)
+
+**Migración `019_cobro_al_final.sql`** (después de la 018): `orders.paid_at`, el disparador que lo llena al registrar un pago
+y `fn_collect_order` (cobra un pedido ya comandado).
+
+Con la **venta rápida apagada** el pedido se comanda sin pago ni ticket y pasa por tres etapas en Pedidos en curso:
+1. **En producción** → Marcar listo.
+2. **A espera de entregar** → Marcar entregado.
+3. **Por cobrar** → Cobrar: método de pago (efectivo, transferencia, tarjeta, crédito), descuento, o pago anticipado de la app
+   (Rappi / Uber / DiDi: efectivo o "pago anticipado" = a espera de depósito). Al cobrar se genera el ticket y la venta entra
+   a la caja abierta en ese momento.
+Con la venta rápida encendida todo sigue igual (cobra, entrega y abre el ticket).
+El **Modo cocina** solo muestra las comandas en producción. Los pedidos sin cobrar aparecen en Ventas como "Sin cobrar".

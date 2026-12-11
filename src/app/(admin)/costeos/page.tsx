@@ -555,16 +555,25 @@ function RecipeEditor({
             {rows.map((r) => {
               const ing = byId.get(r.id);
               return (
-                <div key={r.id} className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{ing?.name ?? '?'}</p>
-                    <p className="text-xs text-[var(--muted)]">{money((parseFloat(r.qty) || 0) * costById(r.id))}</p>
+                <div key={r.id} className="rounded-[10px] border p-3" style={{ borderColor: 'var(--line)' }}>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0 flex-1 break-words text-base font-semibold leading-snug">{ing?.name ?? '?'}</p>
+                    <button className="btn shrink-0" style={{ minHeight: 40, width: 40, padding: 0 }} onClick={() => setRows((l) => l.filter((x) => x.id !== r.id))} aria-label={`Quitar ${ing?.name}`}>
+                      ✕
+                    </button>
                   </div>
-                  <input className="field w-24 text-right" inputMode="decimal" value={r.qty} onChange={(e) => setRows((l) => l.map((x) => (x.id === r.id ? { ...x, qty: e.target.value } : x)))} aria-label={`Cantidad de ${ing?.name}`} />
-                  <span className="w-8 text-xs text-[var(--muted)]">{ing?.unit}</span>
-                  <button className="btn min-h-[40px] px-2" onClick={() => setRows((l) => l.filter((x) => x.id !== r.id))} aria-label={`Quitar ${ing?.name}`}>
-                    ✕
-                  </button>
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      className="field text-right"
+                      style={{ width: 130 }}
+                      inputMode="decimal"
+                      value={r.qty}
+                      onChange={(e) => setRows((l) => l.map((x) => (x.id === r.id ? { ...x, qty: e.target.value } : x)))}
+                      aria-label={`Cantidad de ${ing?.name}`}
+                    />
+                    <span className="text-sm text-[var(--muted)]">{ing?.unit}</span>
+                    <span className="ml-auto text-sm font-semibold">{money((parseFloat(r.qty) || 0) * costById(r.id))}</span>
+                  </div>
                 </div>
               );
             })}

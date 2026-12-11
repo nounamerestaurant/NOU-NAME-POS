@@ -184,6 +184,7 @@ export default function VentasPage() {
                   <span className="block text-sm text-[var(--muted)]">
                     {fmtDateTime(r.created_at)}
                     {r.method && ` · ${METHOD_LABEL[r.method] ?? r.method}`}
+                    {!r.method && !isCanceled && ' · Sin cobrar'}
                     {r.customer && ` · ${r.customer}`}
                   </span>
                 </span>
@@ -225,9 +226,13 @@ export default function VentasPage() {
                   </ul>
                   {!isCanceled && (
                     <div className="mt-4 grid grid-cols-2 gap-2">
-                      <button className="btn" disabled={printingId === r.id} onClick={() => reprint(r.id)}>
-                        {printingId === r.id ? 'Cargando…' : 'Ver / compartir ticket'}
-                      </button>
+                      {r.method ? (
+                        <button className="btn" disabled={printingId === r.id} onClick={() => reprint(r.id)}>
+                          {printingId === r.id ? 'Cargando…' : 'Ver / compartir ticket'}
+                        </button>
+                      ) : (
+                        <p className="self-center text-sm text-[var(--muted)]">Sin cobrar: se cobra en Pedidos en curso.</p>
+                      )}
                       <button className="btn btn-cta" onClick={() => setCancelId(r.id)}>
                         Cancelar pedido
                       </button>

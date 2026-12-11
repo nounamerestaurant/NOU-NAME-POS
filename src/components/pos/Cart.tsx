@@ -55,7 +55,7 @@ export default function Cart({
   onClose,
 }: {
   catalog: Catalog;
-  onCheckout: (method: PayMethod, cashReceived?: number) => void;
+  onCheckout: (method: PayMethod | null, cashReceived?: number) => void; // null = comandar (cobro al entregar)
   busy: boolean;
   onClose?: () => void; // solo en móvil (hoja inferior)
 }) {
@@ -64,7 +64,9 @@ export default function Cart({
   const channel = catalog.channels.find((c) => c.id === s.channelId) ?? catalog.channels[0];
   const isPlatform = isPlatformChannel(channel);
   const fee = s.ownDelivery && !isPlatform ? s.deliveryFee : 0;
-  const t = cartTotals(s.items, channel.id, catalog.extras, s.discount, fee);
+  // Con venta rápida apagada se comanda sin pago ni descuento: eso se elige al cobrar, ya entregado el pedido
+  const comanda = !s.quickSale;
+  const t = cartTotals(s.items, channel.id, catalog.extras, comanda ? 0 : s.discount, fee);
   const commission = (t.total * channel.commission_pct) / 100;
 
   const showCustomer = isPlatform || s.ownDelivery || channel.code === 'whatsapp';
@@ -80,6 +82,7 @@ export default function Cart({
   const received = parseFloat(s.cashReceived) || 0;
   // A crédito es obligatorio elegir (o crear) un cliente
   const canPay =
+    comanda ||
     (method !== 'efectivo' || isPlatform || received === 0 || received >= t.total) && (method !== 'credito' || !!s.account);
 
   function pickChannel(c: { id: string; code: string }) {
@@ -209,16 +212,18 @@ export default function Cart({
 
       {/* Totales */}
       <div className="border-t p-4" style={{ borderColor: 'var(--line)' }}>
-        <label className="flex items-center justify-between gap-2 text-sm">
-          Descuento
-          <input
-            className="field w-28 text-right"
-            inputMode="decimal"
-            value={s.discount || ''}
-            placeholder="$0"
-            onChange={(e) => s.setDiscount(parseFloat(e.target.value))}
-          />
-        </label>
+        {!comanda && (
+          <label className="flex items-center justify-between gap-2 text-sm">
+            Descuento
+            <input
+              className="field w-28 text-right"
+              inputMode="decimal"
+              value={s.discount || ''}
+              placeholder="$0"
+              onChange={(e) => s.setDiscount(parseFloat(e.target.value))}
+            />
+          </label>
+        )}
         {fee > 0 && (
           <div className="mt-2 flex justify-between text-sm text-[var(--muted)]">
             <span>Envío a domicilio</span>
@@ -234,7 +239,14 @@ export default function Cart({
             Comisión {channel.commission_pct}%: {money(commission)} · Neto {money(t.total - commission)}
           </p>
         )}
+        {comanda && (
+          <p className="mt-3 rounded-[10px] px-3 py-2 text-sm" style={{ background: 'rgba(0,0,0,0.05)' }}>
+            El método de pago, el descuento y el pago anticipado de la app se eligen al <strong>cobrar</strong>, cuando entregues el pedido (Pedidos en curso).
+          </p>
+        )}
         {/* Método de pago */}
+        {!comanda && (
+        <>
         <div className="mt-3">
           {isPlatform ? (
             <>
@@ -347,6 +359,8 @@ export default function Cart({
             )}
           </div>
         )}
+        </>
+        )}
         {picking && (
           <CustomerPicker
             onClose={() => setPicking(false)}
@@ -374,7 +388,7 @@ export default function Cart({
           <span>
             <span className="block text-sm font-semibold">Venta rápida</span>
             <span className="block text-xs text-[var(--muted)]">
-              {s.quickSale ? 'Cobra, marca entregado y abre el ticket' : 'Cobra y deja el pedido en preparación'}
+              {s.quickSale ? 'Cobra, marca entregado y abre el ticket' : 'Manda el pedido a cocina; se cobra al entregar'}
             </span>
           </span>
           <span
@@ -392,23 +406,19 @@ export default function Cart({
         <button
           className="btn btn-cta mt-3 w-full text-lg"
           disabled={busy || s.items.length === 0 || !canPay}
-          onClick={() => onCheckout(method, method === 'efectivo' && received > 0 ? received : undefined)}
+          onClick={() => onCheckout(comanda ? null : method, !comanda && method === 'efectivo' && received > 0 ? received : undefined)}
         >
           {busy
             ? 'Guardando…'
-            : method === 'credito' && !s.account
-              ? 'Elige un cliente para continuar'
-              : method === 'credito'
-                ? s.quickSale
+            : comanda
+              ? 'Comandar pedido'
+              : method === 'credito' && !s.account
+                ? 'Elige un cliente para continuar'
+                : method === 'credito'
                   ? 'Registrar a crédito y generar ticket'
-                  : 'Registrar a crédito (en preparación)'
-                : method === 'plataforma'
-                  ? s.quickSale
+                  : method === 'plataforma'
                     ? 'Registrar a espera de pago y generar ticket'
-                    : 'Registrar a espera de pago (en preparación)'
-                  : s.quickSale
-                    ? 'Cobrar y generar ticket'
-                    : 'Cobrar y dejar en preparación'}
+                    : 'Cobrar y generar ticket'}
         </button>
       </div>
     </div>
