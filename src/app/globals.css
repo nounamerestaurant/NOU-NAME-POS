@@ -220,6 +220,10 @@ button:focus-visible {
   font-weight: 700;
   white-space: nowrap;
 }
+.status-nuevo {
+  background: var(--brand-red);
+  color: #fff;
+}
 .status-en_preparacion {
   background: var(--brand-yellow);
   color: var(--brand-black);

@@ -96,13 +96,18 @@ export default function ComboModal({
                       <button
                         key={o.variant.id}
                         type="button"
+                        disabled={!!o.variant.unavailable}
                         onClick={() => patch(slot.id, { optionIndex: i, dips: defaultDips(slot, i) })}
                         className={`btn flex flex-col items-start py-2 text-left ${i === st.optionIndex ? 'btn-primary' : ''}`}
                       >
                         <span>
                           {o.productName} {o.variant.name}
                         </span>
-                        {o.price_delta > 0 && <span className="text-sm font-normal opacity-80">+{money(o.price_delta)}</span>}
+                        {o.variant.unavailable ? (
+                          <span className="text-sm font-normal opacity-80">{o.variant.unavailable}</span>
+                        ) : (
+                          o.price_delta > 0 && <span className="text-sm font-normal opacity-80">+{money(o.price_delta)}</span>
+                        )}
                       </button>
                     ))}
                   </div>

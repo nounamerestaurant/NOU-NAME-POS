@@ -336,3 +336,53 @@ Con la **venta rápida apagada** el pedido se comanda sin pago ni ticket y pasa 
    a la caja abierta en ese momento.
 Con la venta rápida encendida todo sigue igual (cobra, entrega y abre el ticket).
 El **Modo cocina** solo muestra las comandas en producción. Los pedidos sin cobrar aparecen en Ventas como "Sin cobrar".
+
+---
+
+## Plataformas 1.0
+
+**Migración `020_plataformas_1_0.sql`** (después de la 019): estado `nuevo` en `orders`, `orders.accepted_at`,
+`product_variants.paused`, `combos.paused`, `ingredients.out_of_stock` y `fn_create_order` actualizada para aceptar `nuevo`.
+
+La pantalla **Plataformas** (`/plataformas`) concentra tres pestañas:
+- **Pedidos:** tablero solo de Uber Eats / DiDi Food / Rappi. Botones "+ app" abren la terminal con esa app elegida.
+  Flujo: Nuevo (alerta con sonido; "Aceptar y preparar") → En producción (timers de cocina) → Listo para repartidor →
+  Entregado al repartidor → Por cobrar. Cancelar pide motivo. Control de tiempos: sin aceptar > 3 min, en producción > 20 min,
+  esperando repartidor > 10 min se marcan en ámbar/rojo. Abajo, lo completado y cancelado del día (con motivo).
+- **Menú y disponibilidad:** precio directo y por app de cada tamaño, pausar tamaños y combos, precio de combos y de apps,
+  insumos agotados (pausan los platillos que los usan) y precio de salsa / dip extra. Lista copiable de lo pausado para
+  pausarlo a mano en las apps.
+- **Cuentas por cobrar:** lo que antes era la pantalla Plataformas.
+
+En la terminal los platillos pausados o agotados se ven como "Pausado" / "Agotado: insumo" y no se pueden vender.
+El Modo cocina muestra los pedidos nuevos por aceptar y los que están en producción.
+
+Limitación: no hay conexión automática con Uber Eats, DiDi Food ni Rappi (sus APIs son para socios de integración).
+Los pedidos se capturan desde la tablet de cada app y la disponibilidad se pausa a mano en cada una.
+
+---
+
+## Plataformas: confirmación manual y funciones apagadas
+
+**Migración `021_plataformas_confirmacion.sql`** (después de la 020): `ingredients.suggestion_ignored`,
+`product_variants.paused_reason` y tres interruptores en `app_settings` (`feat_plat_board`, `feat_plat_alerts`, `feat_plat_menu`),
+todos en `off`.
+
+- Las funciones nuevas de Plataformas empiezan **apagadas** y se encienden en Plataformas → Funciones. Apagadas, el POS se comporta como antes
+  (los pedidos de apps entran directo a producción y todo el menú se vende normal).
+- Un insumo agotado **no pausa nada solo**: genera un aviso con Apagar / Ignorar. Al volver el insumo, aviso para Reactivar / Ignorar.
+- El POS no está conectado a Uber Eats, DiDi Food ni Rappi: pausar solo bloquea la venta en el POS; la pausa en las apps es manual.
+
+---
+
+## Importar pedidos de Uber Eats / DiDi Food / Rappi
+
+**Migración `022_importar_pedidos_apps.sql`** (después de la 021): tabla `platform_aliases`.
+**Dependencia nueva:** `tesseract.js` (OCR en el navegador); correr `npm install`.
+
+Plataformas → **Importar pedidos**: se pega el texto de un pedido (Ctrl+A, Ctrl+C en la app; Ctrl+V aquí) o se pega / elige una captura
+(el OCR lee cada panel por separado y ampliado). `lib/platformOrderParser.ts` interpreta el texto con el menú del POS: reconoce
+cantidades, platillos, salsas y dips, el código del pedido, el cliente y la fecha. Arma un borrador editable (con marcas verde / ámbar /
+rojo según qué tan seguro está) que se guarda como venta entregada (a espera de pago de la app o efectivo) o como comanda, siempre con
+los precios de lista del POS. Los nombres que cada app usa (p. ej. DiDi "Personales 250gr" = Boneless Personal) se aprenden la primera
+vez que se confirman y se guardan en `platform_aliases`. Avisa si el código ya existe y si el subtotal de la app no coincide con el del POS.

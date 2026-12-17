@@ -1,288 +1,163 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { supabase } from '@/lib/supabase/client';
-import { money } from '@/lib/pricing';
-import { fmtDateTime, fmtDay, todayMx } from '@/lib/dates';
+import OrdersBoard from '@/components/OrdersBoard';
+import PlatformHistory from '@/components/PlatformHistory';
+import PlatformMenu from '@/components/PlatformMenu';
+import PlatformAccounts from '@/components/PlatformAccounts';
+import SuggestionsPanel from '@/components/SuggestionsPanel';
+import PlatformImport from '@/components/PlatformImport';
 
-type Plat = {
-  channel_id: string;
-  code: string;
-  name: string;
-  commission_pct: number;
-  balance: number;
-  last_deposit: string | null;
-  adjustments_total: number;
-};
-type Row = { kind: string; ref_id: string; at: string; amount: number; description: string };
+type Tab = 'importar' | 'pedidos' | 'menu' | 'cuentas' | 'funciones';
+type Flags = { board: boolean; alerts: boolean; menu: boolean };
 
-const RED = '#B42318';
-const GREEN = '#1E5B2A';
-const num = (v: unknown) => Number(v ?? 0);
+const KEYS: Record<keyof Flags, string> = { board: 'feat_plat_board', alerts: 'feat_plat_alerts', menu: 'feat_plat_menu' };
+const FEATURES: { id: keyof Flags; title: string; text: string }[] = [
+  {
+    id: 'board',
+    title: 'Pedidos de apps',
+    text: 'Pestaña con el tablero de Uber Eats, DiDi Food y Rappi, captura rápida con la app ya elegida e historial del día con cancelaciones.',
+  },
+  {
+    id: 'alerts',
+    title: 'Alerta de pedidos nuevos',
+    text: 'Los pedidos de apps que captures entran como "Nuevo" y suena una alerta hasta que los aceptes. Apagado: entran directo a producción, como antes.',
+  },
+  {
+    id: 'menu',
+    title: 'Menú y disponibilidad',
+    text: 'Precios por app, pausar platillos y combos, y avisos de insumos agotados que tú autorizas (Apagar / Ignorar). Apagado: el POS vende todo normal.',
+  },
+];
+const CAPTURE = [
+  { code: 'uber', label: 'Uber Eats' },
+  { code: 'didi', label: 'DiDi Food' },
+  { code: 'rappi', label: 'Rappi' },
+];
 
-function balanceText(b: number) {
-  if (Math.abs(b) < 0.005) return 'Al corriente';
-  return b > 0 ? `Te debe ${money(b)}` : `Le debes ${money(-b)}`;
-}
-
+/** Plataformas 1.0. Las funciones nuevas empiezan apagadas; se encienden en la pestaña Funciones. */
 export default function PlataformasPage() {
-  const [plats, setPlats] = useState<Plat[]>([]);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [depositFor, setDepositFor] = useState<Plat | null>(null);
-  const [pct, setPct] = useState('');
+  const [flags, setFlags] = useState<Flags>({ board: false, alerts: false, menu: false });
+  const [loaded, setLoaded] = useState(false);
+  const [tab, setTab] = useState<Tab>('importar');
+  const [pending, setPending] = useState(0); // sugerencias por autorizar
+  const [version, setVersion] = useState(0);
+  const [err, setErr] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const { data, error } = await supabase.from('v_platform_balances').select('*');
+  const loadFlags = useCallback(async () => {
+    const { data, error } = await supabase.from('app_settings').select('key,value').in('key', Object.values(KEYS));
     if (error) {
-      setError('No se pudieron cargar las plataformas. ¿Ya corriste la migración 007 en Supabase?');
-      setLoading(false);
+      setErr('No se pudieron leer las funciones. Revisa tu internet y que ya corriste la migración 021 en Supabase.');
+      setLoaded(true);
       return;
     }
-    setError(null);
-    setPlats(
-      (data ?? []).map((r: any) => ({
-        channel_id: r.channel_id,
-        code: r.code,
-        name: r.name,
-        commission_pct: num(r.commission_pct),
-        balance: num(r.balance),
-        last_deposit: r.last_deposit,
-        adjustments_total: num(r.adjustments_total),
-      }))
-    );
-    setLoading(false);
+    const on = (k: string) => (data ?? []).find((r: any) => r.key === k)?.value === 'on';
+    setFlags({ board: on(KEYS.board), alerts: on(KEYS.alerts), menu: on(KEYS.menu) });
+    setLoaded(true);
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    loadFlags();
+  }, [loadFlags]);
 
-  const open = plats.find((p) => p.channel_id === openId) ?? null;
-
+  // Pestaña inicial: la del enlace si está disponible; si no, Cuentas por cobrar
   useEffect(() => {
-    if (!open) {
-      setRows([]);
-      return;
-    }
-    setPct(String(open.commission_pct));
-    supabase
-      .from('v_platform_ledger')
-      .select('kind,ref_id,at,amount,description')
-      .eq('channel_id', open.channel_id)
-      .order('at', { ascending: false })
-      .limit(150)
-      .then(({ data }) =>
-        setRows((data ?? []).map((r: any) => ({ ...r, amount: num(r.amount) })) as Row[])
-      );
-  }, [open?.channel_id, plats]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!loaded) return;
+    const h = window.location.hash.replace('#', '') as Tab;
+    if ((h === 'pedidos' && flags.board) || (h === 'menu' && flags.menu) || h === 'cuentas' || h === 'funciones' || h === 'importar') setTab(h);
+    else setTab('importar');
+  }, [loaded]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function savePct() {
-    if (!open) return;
-    const v = parseFloat(pct);
-    if (!(v >= 0 && v <= 100)) return setError('La comisión debe estar entre 0 y 100.');
-    const { error } = await supabase.from('sales_channels').update({ commission_pct: v }).eq('id', open.channel_id);
-    if (error) return setError('No se pudo guardar la comisión.');
-    setError(null);
-    load();
+  const choose = (t: Tab) => {
+    setTab(t);
+    history.replaceState(null, '', `#${t}`);
+  };
+
+  async function toggle(id: keyof Flags) {
+    const next = !flags[id];
+    setFlags((f) => ({ ...f, [id]: next }));
+    const { error } = await supabase.from('app_settings').upsert({ key: KEYS[id], value: next ? 'on' : 'off' }, { onConflict: 'key' });
+    if (error) {
+      setErr('No se pudo guardar el cambio.');
+      loadFlags();
+    } else setErr(null);
   }
 
-  async function undo(settlementId: string) {
-    if (!confirm('¿Deshacer este depósito? El saldo de la plataforma volverá a subir.')) return;
-    const { error } = await supabase.from('platform_settlements').delete().eq('id', settlementId);
-    if (error) return setError('No se pudo deshacer el depósito.');
-    load();
-  }
+  const tabs: [Tab, string][] = [
+    ['importar', 'Importar pedidos'],
+    ...(flags.board ? ([['pedidos', 'Pedidos']] as [Tab, string][]) : []),
+    ...(flags.menu ? ([['menu', `Menú y disponibilidad${pending ? ` (${pending})` : ''}`]] as [Tab, string][]) : []),
+    ['cuentas', 'Cuentas por cobrar'],
+    ['funciones', 'Funciones'],
+  ];
+
+  if (!loaded) return <p className="text-[var(--muted)]">Cargando…</p>;
 
   return (
     <div className="grid gap-4">
       <h1 className="text-2xl font-bold tracking-tight">Plataformas</h1>
-      <p className="text-sm text-[var(--muted)]">
-        Lo que Rappi, Uber Eats y DiDi te deben por pedidos marcados &quot;A espera de pago&quot;.
-      </p>
 
-      {error && (
-        <p className="card" role="alert" style={{ color: RED, borderColor: RED }}>
-          {error}
+      {err && (
+        <p className="card" role="alert" style={{ color: '#B42318', borderColor: '#B42318' }}>
+          {err}
         </p>
       )}
-      {loading && <p className="text-[var(--muted)]">Cargando…</p>}
 
-      {!open && (
-        <ul className="grid gap-3">
-          {plats.map((p) => (
-            <li key={p.channel_id}>
-              <button className="card w-full text-left" onClick={() => setOpenId(p.channel_id)}>
-                <div className="flex items-center justify-between gap-3">
-                  <div>
-                    <p className="text-lg font-bold">{p.name}</p>
-                    <p className="text-xs text-[var(--muted)]">
-                      Comisión {p.commission_pct}%
-                      {p.last_deposit ? ` · último depósito ${fmtDay(p.last_deposit)}` : ''}
-                    </p>
-                  </div>
-                  <p className="text-right text-lg font-bold" style={{ color: p.balance < -0.005 ? RED : p.balance > 0.005 ? GREEN : 'inherit' }}>
-                    {balanceText(p.balance)}
-                  </p>
-                </div>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {/* Avisos de insumos agotados: solo pasa algo cuando tú oprimes Apagar / Reactivar / Ignorar */}
+      {flags.menu && <SuggestionsPanel onCount={setPending} onChanged={() => setVersion((v) => v + 1)} />}
 
-      {open && (
-        <>
-          <button className="btn w-fit" onClick={() => setOpenId(null)}>
-            ← Todas las plataformas
+      <div className="flex flex-wrap gap-1" role="tablist" aria-label="Plataformas">
+        {tabs.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} aria-pressed={tab === id} className="btn btn-pay px-3 text-sm" style={{ minHeight: 44 }} onClick={() => choose(id)}>
+            {label}
           </button>
+        ))}
+      </div>
+
+      {tab === 'importar' && <PlatformImport />}
+
+      {tab === 'pedidos' && flags.board && (
+        <>
           <section className="card">
-            <p className="text-sm text-[var(--muted)]">{open.name}</p>
-            <p className="text-3xl font-bold" style={{ color: open.balance < -0.005 ? RED : 'inherit' }}>
-              {balanceText(open.balance)}
+            <p className="text-sm font-semibold">Capturar un pedido de una app</p>
+            <p className="text-xs text-[var(--muted)]">
+              Cuando llegue un pedido a la tablet de la app, captúralo aquí y síguelo hasta que lo recoja el repartidor.
             </p>
-            {Math.abs(open.adjustments_total) > 0.005 && (
-              <p className="mt-1 text-sm text-[var(--muted)]">Ajustes acumulados: {money(open.adjustments_total)}</p>
-            )}
-            <button className="btn btn-cta mt-3 w-full" onClick={() => setDepositFor(open)}>
-              Registrar depósito
-            </button>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {CAPTURE.map((c) => (
+                <Link key={c.code} href={`/terminal?canal=${c.code}`} className="btn btn-primary px-2 text-center text-sm" style={{ minHeight: 48 }}>
+                  + {c.label}
+                </Link>
+              ))}
+            </div>
           </section>
-
-          <section className="card">
-            <label className="flex items-center justify-between gap-2 text-sm">
-              Comisión de {open.name} (%)
-              <span className="flex items-center gap-2">
-                <input
-                  className="field w-24 text-right"
-                  inputMode="decimal"
-                  value={pct}
-                  onChange={(e) => setPct(e.target.value)}
-                />
-                <button className="btn min-h-[44px] px-3" onClick={savePct}>
-                  Guardar
-                </button>
-              </span>
-            </label>
-            <p className="mt-1 text-xs text-[var(--muted)]">Aplica a los pedidos nuevos; los anteriores conservan su comisión.</p>
-          </section>
-
-          <section className="card">
-            <h2 className="text-lg font-bold">Movimientos</h2>
-            {rows.length === 0 ? (
-              <p className="mt-2 text-sm text-[var(--muted)]">Todavía no hay movimientos.</p>
-            ) : (
-              <ul className="mt-2 divide-y" style={{ borderColor: 'var(--line)' }}>
-                {rows.map((r) => (
-                  <li key={r.kind + r.ref_id} className="flex items-start justify-between gap-3 py-2">
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium">{r.description}</p>
-                      <p className="text-xs text-[var(--muted)]">{fmtDateTime(r.at)}</p>
-                      {r.kind === 'deposito' && (
-                        <button className="mt-1 text-xs underline" onClick={() => undo(r.ref_id)}>
-                          Deshacer depósito y ajuste
-                        </button>
-                      )}
-                    </div>
-                    <p className="shrink-0 font-semibold" style={{ color: r.amount < 0 ? RED : GREEN }}>
-                      {r.amount > 0 ? '+' : ''}
-                      {money(r.amount)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          <OrdersBoard platformsOnly />
+          <PlatformHistory />
         </>
       )}
+      {tab === 'menu' && flags.menu && <PlatformMenu key={version} />}
+      {tab === 'cuentas' && <PlatformAccounts />}
 
-      {depositFor && (
-        <DepositModal
-          plat={depositFor}
-          onClose={() => setDepositFor(null)}
-          onDone={() => {
-            setDepositFor(null);
-            load();
-          }}
-        />
+      {tab === 'funciones' && (
+        <section className="grid gap-2">
+          <p className="text-sm text-[var(--muted)]">
+            Estas funciones empiezan apagadas. Enciéndelas cuando quieras. El POS no está conectado a Uber Eats, DiDi Food ni Rappi:
+            nunca cambia nada en ellas por su cuenta.
+          </p>
+          {FEATURES.map((f) => (
+            <div key={f.id} className="card flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-semibold">{f.title}</p>
+                <p className="text-sm text-[var(--muted)]">{f.text}</p>
+              </div>
+              <button className="btn btn-pay shrink-0 px-3 text-sm" style={{ minHeight: 44 }} aria-pressed={flags[f.id]} onClick={() => toggle(f.id)}>
+                {flags[f.id] ? 'Encendida' : 'Apagada'}
+              </button>
+            </div>
+          ))}
+        </section>
       )}
-    </div>
-  );
-}
-
-function DepositModal({ plat, onClose, onDone }: { plat: Plat; onClose: () => void; onDone: () => void }) {
-  const [amount, setAmount] = useState('');
-  const [date, setDate] = useState(todayMx());
-  const [notes, setNotes] = useState('');
-  const [adjust, setAdjust] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const value = parseFloat(amount);
-  const valid = value >= 0;
-  const diff = valid ? Math.round((plat.balance - value) * 100) / 100 : 0;
-
-  async function save() {
-    setBusy(true);
-    setErr(null);
-    const { error } = await supabase.rpc('fn_register_platform_deposit', {
-      p_channel: plat.channel_id,
-      p_amount: value,
-      p_adjust: adjust,
-      p_date: date,
-      p_notes: notes,
-    });
-    setBusy(false);
-    if (error) return setErr(error.message);
-    onDone();
-  }
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 desk:items-center" onClick={onClose} role="dialog" aria-modal="true" aria-label="Registrar depósito">
-      <div className="w-full rounded-t-2xl bg-[var(--paper)] p-5 desk:max-w-md desk:rounded-2xl" onClick={(e) => e.stopPropagation()}>
-        <h2 className="text-lg font-bold">Depósito de {plat.name}</h2>
-        <p className="text-sm text-[var(--muted)]">Saldo actual: {balanceText(plat.balance)}</p>
-
-        <div className="mt-3 grid gap-2">
-          <input className="field text-right" inputMode="decimal" placeholder="Monto que te depositaron" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
-          <input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          <input className="field" placeholder="Nota (opcional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
-
-          <label className="flex min-h-[44px] items-center gap-3 rounded-[10px] border px-3" style={{ borderColor: 'var(--line)' }}>
-            <input type="checkbox" className="h-5 w-5" checked={adjust} onChange={(e) => setAdjust(e.target.checked)} />
-            <span className="text-sm font-medium">Ajustar la diferencia para dejar la cuenta en $0</span>
-          </label>
-
-          {valid && (
-            <p className="text-sm" style={{ color: Math.abs(diff) < 0.005 ? GREEN : adjust ? RED : 'inherit' }}>
-              {Math.abs(diff) < 0.005
-                ? 'El depósito cuadra exacto con el saldo.'
-                : diff > 0
-                  ? adjust
-                    ? `Te depositaron ${money(diff)} de menos. Se registrará como ajuste y la cuenta queda en $0.`
-                    : `Faltan ${money(diff)}; seguirán como saldo pendiente.`
-                  : adjust
-                    ? `Te depositaron ${money(-diff)} de más. Se registrará como ajuste a favor y la cuenta queda en $0.`
-                    : `Quedará un saldo a favor de la plataforma de ${money(-diff)}.`}
-            </p>
-          )}
-          {err && (
-            <p role="alert" className="text-sm" style={{ color: RED }}>
-              {err}
-            </p>
-          )}
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button className="btn" onClick={onClose}>
-            Cancelar
-          </button>
-          <button className="btn btn-cta" disabled={busy || !valid} onClick={save}>
-            {busy ? 'Guardando…' : 'Registrar'}
-          </button>
-        </div>
-      </div>
     </div>
   );
 }

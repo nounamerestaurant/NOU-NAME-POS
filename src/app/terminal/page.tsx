@@ -50,7 +50,13 @@ export default function TerminalPage() {
         const c = await loadCatalog();
         setCatalog(c);
         setCategoryId(c.combos.length ? 'combos' : c.categories[0]?.id ?? null);
-        if (!useCart.getState().channelId) {
+        // /terminal?canal=uber (desde Plataformas) abre la terminal con esa app ya elegida
+        const wanted = new URLSearchParams(window.location.search).get('canal');
+        const wantedCh = wanted ? c.channels.find((x) => x.code === wanted) : null;
+        if (wantedCh) {
+          useCart.getState().setChannel(wantedCh.id);
+          useCart.getState().setOwnDelivery(false);
+        } else if (!useCart.getState().channelId) {
           useCart.getState().setChannel((c.channels.find((x) => x.code === 'mostrador') ?? c.channels[0]).id);
         }
       } catch {
@@ -76,7 +82,7 @@ export default function TerminalPage() {
       supabase
         .from('orders')
         .select('id', { count: 'exact', head: true })
-        .in('status', ['en_preparacion', 'listo'])
+        .in('status', ['nuevo', 'en_preparacion', 'listo'])
         .then(({ count, error }) => {
           if (!error) setActiveCount(count ?? 0);
         });
@@ -115,6 +121,7 @@ export default function TerminalPage() {
 
   // Un producto sin salsas/dips ni tamaños se agrega directo con un toque
   function tapProduct(p: Product) {
+    if (p.variants.every((x) => x.unavailable)) return; // agotado o pausado
     const v = p.variants[0];
     if (p.variants.length === 1 && v.included_salsas === 0 && v.included_dips === 0) {
       cart.add({ kind: 'product', productName: p.name, variant: v, salsas: [], dips: [], qty: 1 });
@@ -128,6 +135,7 @@ export default function TerminalPage() {
   const single = categoryId !== 'combos' && products.length === 1 && products[0].variants.length > 1 ? products[0] : null;
 
   function tapVariant(p: Product, v: Variant) {
+    if (v.unavailable) return;
     if (v.included_salsas === 0 && v.included_dips === 0) {
       cart.add({ kind: 'product', productName: p.name, variant: v, salsas: [], dips: [], qty: 1 });
     } else {
@@ -157,7 +165,8 @@ export default function TerminalPage() {
       deliveryFee: s.deliveryFee,
       method: comanda ? null : method,
       cashReceived,
-      status: quick ? 'entregado' : 'en_preparacion',
+      // Los pedidos de Rappi / Uber / DiDi entran como "nuevo" (con alerta) y se aceptan en Pedidos
+      status: quick ? 'entregado' : isPlatform && catalog.features?.alerts ? 'nuevo' : 'en_preparacion',
       customerId: !comanda && method === 'credito' ? s.account?.id ?? null : null,
     });
 
@@ -291,15 +300,16 @@ export default function TerminalPage() {
               visibleCombos.map((c) => (
                 <button
                   key={c.id}
+                  disabled={!!c.unavailable}
                   onClick={() => setSelectedCombo(c)}
-                  className="flex min-h-[104px] flex-col justify-between rounded-xl border bg-[var(--panel)] p-3 text-left active:scale-[0.98]"
+                  className="flex min-h-[104px] flex-col justify-between rounded-xl border bg-[var(--panel)] p-3 text-left active:scale-[0.98] disabled:opacity-50"
                   style={{ borderColor: 'var(--ink)' }}
                 >
                   <span className="font-semibold leading-tight">{c.name}</span>
                   {c.description && (
                     <span className="mt-1 line-clamp-2 text-xs text-[var(--muted)]">{c.description}</span>
                   )}
-                  <span className="mt-2 text-lg font-bold">{money(comboPrice(c, channelId))}</span>
+                  <span className="mt-2 text-lg font-bold">{c.unavailable ? <span className="text-sm" style={{ color: '#B42318' }}>{c.unavailable}</span> : money(comboPrice(c, channelId))}</span>
                 </button>
               ))}
             {single &&
@@ -313,13 +323,16 @@ export default function TerminalPage() {
                 return (
                   <button
                     key={v.id}
+                    disabled={!!v.unavailable}
                     onClick={() => tapVariant(single, v)}
-                    className="flex min-h-[104px] flex-col justify-between rounded-xl border bg-[var(--panel)] p-3 text-left active:scale-[0.98]"
+                    className="flex min-h-[104px] flex-col justify-between rounded-xl border bg-[var(--panel)] p-3 text-left active:scale-[0.98] disabled:opacity-50"
                     style={{ borderColor: 'var(--line)' }}
                   >
                     <span className="font-semibold leading-tight">{v.name}</span>
                     {inc && <span className="mt-1 text-xs text-[var(--muted)]">Incluye {inc}</span>}
-                    <span className="mt-2 text-lg font-bold">{money(v.channelPrices[channelId] ?? v.base_price)}</span>
+                    <span className="mt-2 text-lg font-bold">
+                      {v.unavailable ? <span className="text-sm" style={{ color: '#B42318' }}>{v.unavailable}</span> : money(v.channelPrices[channelId] ?? v.base_price)}
+                    </span>
                   </button>
                 );
               })}
@@ -329,8 +342,9 @@ export default function TerminalPage() {
               return (
                 <button
                   key={p.id}
+                  disabled={p.variants.every((x) => x.unavailable)}
                   onClick={() => tapProduct(p)}
-                  className="flex min-h-[104px] flex-col justify-between rounded-xl border bg-[var(--panel)] p-3 text-left active:scale-[0.98]"
+                  className="flex min-h-[104px] flex-col justify-between rounded-xl border bg-[var(--panel)] p-3 text-left active:scale-[0.98] disabled:opacity-50"
                   style={{ borderColor: 'var(--line)' }}
                 >
                   <span className="font-semibold leading-tight">{p.name}</span>
@@ -338,8 +352,16 @@ export default function TerminalPage() {
                     <span className="mt-1 line-clamp-2 text-xs text-[var(--muted)]">{p.description}</span>
                   )}
                   <span className="mt-2 text-lg font-bold">
-                    {prices.length > 1 && <span className="text-sm font-normal text-[var(--muted)]">desde </span>}
-                    {money(min)}
+                    {p.variants.every((x) => x.unavailable) ? (
+                      <span className="text-sm" style={{ color: '#B42318' }}>
+                        {p.variants[0]?.unavailable}
+                      </span>
+                    ) : (
+                      <>
+                        {prices.length > 1 && <span className="text-sm font-normal text-[var(--muted)]">desde </span>}
+                        {money(min)}
+                      </>
+                    )}
                   </span>
                 </button>
               );

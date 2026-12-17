@@ -12,8 +12,9 @@ type Args = {
   deliveryFee: number;
   method: PayMethod | null; // null = comanda: se manda a cocina sin pago, se cobra al entregar
   cashReceived?: number;
-  status: 'en_preparacion' | 'entregado';
+  status: 'nuevo' | 'en_preparacion' | 'entregado';
   customerId?: string | null;
+  createdAt?: string; // fecha y hora de la venta (para pedidos importados de otro día)
 };
 
 // Las primeras N salsas/dips son gratis; el resto lleva el precio de extra.
@@ -124,7 +125,7 @@ export function buildOrder(a: Args): OrderPayload {
     customer_id: a.customerId ?? null,
     total: totals.total,
     notes: null,
-    created_at: new Date().toISOString(),
+    created_at: a.createdAt ?? new Date().toISOString(),
     items: lines,
     payments: a.method
       ? [

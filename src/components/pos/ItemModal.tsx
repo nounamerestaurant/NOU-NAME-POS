@@ -148,6 +148,7 @@ export default function ItemModal({
                 <button
                   key={v.id}
                   type="button"
+                  disabled={!!v.unavailable}
                   onClick={() => {
                     setVariantId(v.id);
                     setDips(defaultDips(v)); // el Ranch incluido se ajusta al tamaño
@@ -157,7 +158,7 @@ export default function ItemModal({
                 >
                   <span>{v.name}</span>
                   <span className="text-sm font-normal opacity-80">
-                    {money(v.channelPrices[channelId] ?? v.base_price)}
+                    {v.unavailable ?? money(v.channelPrices[channelId] ?? v.base_price)}
                   </span>
                 </button>
               ))}

@@ -12,7 +12,7 @@ async function fetchCatalog(): Promise<Catalog> {
       .from('products')
       .select(
         'id,category_id,name,description,sort_order,' +
-          'product_variants(id,name,base_price,included_salsas,included_dips,sort_order,is_active,' +
+          'product_variants(id,name,base_price,included_salsas,included_dips,sort_order,is_active,paused,' +
           'variant_channel_prices(channel_id,price))'
       )
       .eq('is_active', true)
@@ -23,7 +23,7 @@ async function fetchCatalog(): Promise<Catalog> {
     supabase
       .from('combos')
       .select(
-        'id,name,description,price,sort_order,only_direct,app_price,' +
+        'id,name,description,price,sort_order,only_direct,app_price,paused,' +
           'combo_slots(id,label,quantity,included_salsas,included_dips,sort_order,' +
           'combo_slot_options(variant_id,price_delta))'
       )
@@ -32,6 +32,10 @@ async function fetchCatalog(): Promise<Catalog> {
   ]);
 
   for (const r of [cats, prods, chans, groups, settings, comboRows]) if (r.error) throw r.error;
+
+  // Funciones de Plataformas: empiezan apagadas y se encienden en Plataformas → Funciones
+  const flag = (k: string) => ((settings.data ?? []) as any[]).find((s) => s.key === k)?.value === 'on';
+  const features = { board: flag('feat_plat_board'), alerts: flag('feat_plat_alerts'), menu: flag('feat_plat_menu') };
 
   const pickMods = (kind: string): Modifier[] => {
     const g = (groups.data ?? []).find((x: any) => x.kind === kind) as any;
@@ -60,6 +64,8 @@ async function fetchCatalog(): Promise<Catalog> {
           base_price: Number(v.base_price),
           included_salsas: v.included_salsas,
           included_dips: v.included_dips,
+          // Solo se bloquea lo que TÚ pausaste (nunca se pausa solo). Con la función apagada, todo se vende normal.
+          unavailable: features.menu && v.paused ? 'Pausado' : null,
           channelPrices: Object.fromEntries(
             (v.variant_channel_prices ?? []).map((cp: any) => [cp.channel_id, Number(cp.price)])
           ),
@@ -101,7 +107,15 @@ async function fetchCatalog(): Promise<Catalog> {
       .filter((s: any) => s.options.length > 0),
   }));
 
+  // Un combo no se puede vender si está pausado o si algún hueco se quedó sin opciones disponibles
+  for (const c of combos) {
+    const blockedSlot = c.slots.find((s) => s.options.every((o) => o.variant.unavailable));
+    const raw = (comboRows.data ?? []).find((x: any) => x.id === c.id) as any;
+    c.unavailable = !features.menu ? null : raw?.paused ? 'Pausado' : blockedSlot ? `Sin opciones: ${blockedSlot.label}` : null;
+  }
+
   return {
+    features,
     categories: (cats.data ?? []).map((c: any) => ({ id: c.id, name: c.name })),
     products,
     combos,

@@ -1,6 +1,7 @@
-export type OrderStatus = 'en_preparacion' | 'listo' | 'entregado' | 'cancelado';
+export type OrderStatus = 'nuevo' | 'en_preparacion' | 'listo' | 'entregado' | 'cancelado';
 
 const LABEL: Record<OrderStatus, string> = {
+  nuevo: 'Nuevo',
   en_preparacion: 'En preparación',
   listo: 'Listo',
   entregado: 'Entregado',

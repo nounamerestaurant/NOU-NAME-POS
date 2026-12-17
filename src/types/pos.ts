@@ -15,6 +15,7 @@ export type Variant = {
   included_salsas: number;
   included_dips: number;
   channelPrices: Record<string, number>; // channel_id -> precio especial
+  unavailable?: string | null; // motivo si no se puede vender (Pausado / Agotado: insumo)
 };
 
 export type Product = {
@@ -46,6 +47,7 @@ export type Combo = {
   price: number;
   only_direct?: boolean; // (si se activa) no se ofrece en Rappi / Uber / DiDi
   channelPrices?: Record<string, number>; // channel_id -> precio en apps
+  unavailable?: string | null;
   slots: ComboSlot[];
 };
 
@@ -57,6 +59,7 @@ export type Catalog = {
   salsas: Modifier[];
   dips: Modifier[];
   extras: Extras;
+  features?: { board: boolean; alerts: boolean; menu: boolean }; // funciones de Plataformas (apagadas por defecto)
 };
 
 // ---------- Carrito ----------
@@ -118,7 +121,7 @@ export type OrderPayload = {
   discount: number;
   delivery_fee: number;
   own_delivery: boolean;
-  status: 'en_preparacion' | 'entregado'; // entregado = venta rápida
+  status: 'nuevo' | 'en_preparacion' | 'entregado'; // entregado = venta rápida; nuevo = pedido de plataforma por aceptar
   customer_id: string | null; // obligatorio cuando el pago es a crédito
   total: number;
   notes: string | null;
